@@ -1,0 +1,82 @@
+### Introduction to the `{ggmosaic}` Package
+
+**`ggmosaic`** is an R package that extends **`ggplot2`** to create **mosaic plots**—area-proportional visualizations used to display the joint distribution and conditional relationships between two or more categorical variables. Rather than plotting separate bars, `geom_mosaic()` subdivides a rectangular plotting area into tiles whose widths and heights correspond to marginal and conditional frequencies, making it easy to spot associations or independence across categories. Because it integrates directly with the `ggplot2` grammar of graphics (using `product()` to handle multi-variable product mappings), plots built with `ggmosaic` can also be converted into interactive web graphics using `plotly::ggplotly()`.
+
+---
+
+### Default Interactive Mosaic Plot
+
+Using the canonical `fly` dataset included in `{ggmosaic}`, we can build a standard mosaic plot and wrap it in `ggplotly()` from `{plotly}` to add hover interactivity:
+
+```r
+library(ggplot2)
+library(ggmosaic)
+library(plotly)
+
+# Create static ggmosaic plot
+p <- ggplot(data = fly) +
+  geom_mosaic(aes(x = product(rude_to_recline), fill = do_you_recline)) +
+  theme_mosaic()
+
+# Convert to an interactive plotly object
+ggplotly(p)
+
+```
+
+By default, `ggplotly()` automatically extracts the aesthetic values mapped inside `geom_mosaic()`. When hovering over the **top-left** tile, the default tooltip displays raw variable values and count:
+
+```text
+always
+no
+Frequency: 124
+
+```
+
+---
+
+### Customising the Tooltip Text
+
+Just like with standard `ggplot2` bar charts, you can override the default hover box by mapping a formatted string to the **`text`** aesthetic inside `aes()` and passing `tooltip = "text"` to `ggplotly()`.
+
+Because `geom_mosaic()` performs internal statistical transformations (dropping `NA` values and aggregating tile counts into `.wt`), there are two important syntax details when customising tooltips:
+
+1. **Quote closure & line breaks:** Ensure your `paste()` / `paste0()` quotes are properly closed and use `<br>` (HTML line breaks, since Plotly renders tooltips in HTML) or `\n` for multi-line formatting.
+2. **Accessing computed counts (`after_stat(.wt)`):** To keep the frequency count in your custom tooltip alongside descriptive labels, reference `after_stat(.wt)` (or pre-aggregate your data).
+
+Here is the updated, working code with clean descriptive labels and frequency counts:
+
+```r
+library(ggplot2)
+library(ggmosaic)
+library(plotly)
+
+p <- ggplot(data = fly) +
+  geom_mosaic(
+    aes(
+      x = product(rude_to_recline),
+      fill = do_you_recline,
+      text = paste0(
+        "<b>Is it rude to recline?</b> ", after_stat(x__rude_to_recline),
+        "<br><b>Do you recline?</b> ", after_stat(x__fill__do_you_recline),
+        "<br><b>Respondents (Frequency):</b> ", after_stat(.wt)
+      )
+    )
+  ) +
+  labs(
+    title = "Airplane Seat Reclining Attitudes vs. Behavior",
+    x = "Is it rude to recline your seat?",
+    y = "Do you recline your seat?",
+    fill = "Do you recline?"
+  ) +
+  theme_mosaic()
+
+# Render interactive plot using only the custom 'text' aesthetic
+ggplotly(p, tooltip = "text")
+
+```
+
+### Key Takeaways & Additional Details
+
+* **`tooltip = "text"`:** Without specifying `tooltip = "text"` inside `ggplotly()`, Plotly will display both your custom `text` string *and* the default aesthetic mappings underneath it.
+* **HTML Styling in Plotly:** Because `ggplotly()` renders tooltips as HTML overlays in the browser, tags like `<b>...</b>` for bolding and `<br>` for line breaks give you cleaner formatting than plain `\n` newlines.
+* **Pre-Aggregated Alternative:** If you want full control over calculated percentages (e.g., row or column proportions) inside the tooltip, pre-summarize `fly` with `dplyr::count()` first, pass `weight = n` into `geom_mosaic(aes(weight = n, x = product(...), fill = ..., text = ...))`, and reference those pre-computed columns directly inside `paste0()`.
